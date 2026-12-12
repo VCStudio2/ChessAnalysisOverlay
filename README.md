@@ -39,7 +39,7 @@ Python dependencies are listed in `requirements.txt` (`chess`, `mss`, `numpy`, `
 
 ```bat
 git clone https://github.com/VCStudio2/ChessAnalysisOverlay.git
-cd <your-repo>
+cd [your local path to the repo]
 run.bat
 ```
 
@@ -47,7 +47,7 @@ run.bat
 
 ### Stockfish
 
-The app looks for `stockfish*.exe` in its own folder and up to three levels of subfolders, or you can pick the file manually with the **…** button.
+The app looks for `stockfish.exe` in its own folder and up to three levels of subfolders, or you can pick the file manually with the **…** button.
 
 Without Stockfish the app falls back to a built-in 3-ply search that plays at beginner level, and it warns you about this.
 
