@@ -122,4 +122,6 @@ The project uses and may redistribute third-party software under its own license
 
 `shapes.npz` contains only numeric silhouette features computed from chess glyphs of the DejaVu Sans, GNU FreeFont (FreeMono, FreeSerif) and GNU Unifont fonts; no font files are distributed.
 
+The .exe file icon is from the [Aurora Station wiki page](https://wiki.aurorastation.org/index.php/Stellar_Corporate_Conglomerate), author not specified.
+
 Stockfish is a separate program started as a subprocess. If you ship a Stockfish binary in this repository or in a release archive, keep its `Copying.txt` and `AUTHORS` files next to it and add a note with a link to the matching source code (for example, the release tag on <https://github.com/official-stockfish/Stockfish>). Please verify the current terms of every dependency before redistributing.
