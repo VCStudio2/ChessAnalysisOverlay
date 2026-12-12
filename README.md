@@ -1,125 +1,44 @@
 # Chess Overlay Analyzer
 
-A small Windows tool for **testing chess bots in your own chess program**. It looks at a region of your screen, recognizes the chess position from a screenshot, asks [Stockfish](https://stockfishchess.org/) for the best move, and draws that move as an overlay on top of the board — so you can compare what your bot plays with what a strong engine recommends.
+Утиліта для перевірки ходів ботів у вашій шаховій програмі. Кожні кілька секунд
+вона робить скріншот області дошки (тимчасовий PNG, який одразу після читання
+видаляється), розпізнає фігури, будує позицію, аналізує її і малює поверх дошки
+стрілку найкращого ходу з оцінкою.
 
-> [CAUTION]
-> ## Do not use this tool in online games
-> Using engine assistance in online games — rated or unrated, against humans or bots on a public server — breaks the rules of virtually every chess platform (including Chess.com and Lichess) and is cheating.
->
-> Fair-play systems detect engine-correlated play statistically, and the usual outcome is a **permanent account ban**, often without any chance of appeal. Screen-reading tools are not "invisible": the ban is based on your moves, not on how the tool works.
->
-> This project is intended only for **offline use**: testing or training your own bots and engines, analyzing positions in software you control, and learning how screen-based board recognition works. The authors and contributors take no responsibility for how you use it or for any consequences, including account bans.
+## Встановлення (Windows)
+1. Python 3.10+ з python.org (познач «Add Python to PATH» або встанови `py`-лаунчер).
+2. Stockfish з stockfishchess.org: розпакуй папку у папку проєкту — `stockfish*.exe`
+   знайдеться автоматично. **Без Stockfish поради слабкі** — утиліта попередить при старті.
+3. Запусти `run.bat` (перший раз доставить залежності).
 
-## Features
+## Використання
+1. **Знайти дошку автоматично.** Вікно утиліти на мить ховається, робиться знімок екрана
+   (лише в пам'яті), і шукається сітка 8×8 з однакових квадратів двох чергових кольорів.
+   Знайдену область показано на екрані зеленою рамкою із сіткою — підтвердіть кнопкою
+   «Так, це дошка». Якщо не збіглось — «Ні, виділю вручну» (або кнопка «Виділити область вручну»).
+2. **Старт.** Розпізнавання фігур — за зображеннями фігур саме з вашої гри:
+   - коли на дошці стартова позиція, утиліта сама знімає зразки всіх 12 типів фігур
+     і **зберігає** їх (`calibration.npz`), тож далі працює і посеред партії;
+   - порівняння йде за силуетом та кольором фігури (середня яскравість), тому підсвітка
+     ходу, підказки-крапки та колір клітинки не заважають;
+   - до першої стартової позиції діє наближений режим за силуетами зі шрифтових гліфів —
+     він менш точний. **Тому один раз запустіть утиліту на початку партії.**
+   - Якщо стартова позиція не розпізнається автоматично — кнопка «Навчити зразки».
+   - «Скинути зразки» стирає збережене (потрібно, якщо змінили тему фігур).
+3. У вікні видно розпізнану позицію (міні-дошка) і FEN. Якщо поради дивні — спершу
+   порівняйте міні-дошку з реальною. Кнопка «Діагностика» зберігає в папку `diag`
+   board.png та annotated.png (що саме бачить утиліта) — це єдиний випадок, коли
+   зображення лишається на диску; видаліть папку, коли не потрібна.
 
-- **Automatic board detection** — finds an 8×8 grid of equal squares in two alternating colors on the screen, shows the detected area as a frame over the board and asks you to confirm it. Works best with a standart set of colors (manual selection is available too).
-- **Piece recognition from images** — piece color from mean brightness, piece type by comparing against reference images of your own game's pieces. The templates are captured automatically the first time the board is in the starting position and are saved for later. Until then a rougher silhouette-based fallback is used. The pieces auto-recognition system is not perfect, so it is recommended to calibrate on the starting pieces layout before making any moves.
-- **Exact side-to-move tracking** — the tool searches for the 1–2 legal moves that turn the previous position into the new one, so it keeps up even when two moves were played between screenshots.
-- **Best move overlay** — a click-through, capture-excluded (Windows 10 2004+/11) arrow with the evaluation, drawn over the board.
-- **Stockfish support** via UCI, with a very weak built-in search as a last resort.
-- **Dark UI** with rounded buttons and a dark title bar.
-- **Diagnostics button** — saves what the tool sees (`board.png`, `annotated.png`) so recognition problems are easy to report.
-
-## How it works
-
-1. Every *N* seconds a screenshot of the board region is taken. It is written to a temporary file, read back and **deleted immediately** (board auto-detection works in memory only).
-2. The board is split into 64 cells; occupied cells and piece silhouettes are found by comparing each cell with its own background color, so highlights and move hints do not matter.
-3. Pieces are classified, a `chess.Board` is built (tracked from the previous position when possible) and sent to Stockfish.
-4. The best move is drawn as an arrow, and the evaluation is shown in the window and on the overlay.
-
-## Requirements
-
-- Windows 10/11 (the title bar, overlay and capture exclusion use Windows APIs; the core logic is cross-platform Python)
-- Python 3.10+ (with the `py` launcher)
-- A Stockfish binary (see below)
-
-Python dependencies are listed in `requirements.txt` (`chess`, `mss`, `numpy`, `opencv-python`).
-
-## Installation
-
-```bat
-git clone https://github.com/VCStudio2/ChessAnalysisOverlay.git
-cd <your-repo>
-run.bat
-```
-
-`run.bat` installs the dependencies automatically and starts the app.
-
-### Stockfish
-
-The app looks for `stockfish*.exe` in its own folder and up to three levels of subfolders, or you can pick the file manually with the **…** button.
-
-Without Stockfish the app falls back to a built-in 3-ply search that plays at beginner level, and it warns you about this.
-
-> If you redistribute Stockfish together with this project, you must also include its license (`Copying.txt`) and the source code of the exact build, or a pointer to it. See [Licensing](#license).
-
-## Usage
-
-1. Open your chess program and make sure the whole board is visible.
-2. Click **Find the board automatically** and confirm the green frame, or use **Select the area manually** if your board's color is not 2 alternating plain colors.
-3. Click **Start**. For the best accuracy, press Start when a game has just begun: the tool captures piece templates from the starting position and saves them to `calibration.npz`.
-4. The recognized position (mini-board and FEN) and the engine's recommendation appear in the window and as an overlay.
-
-Other buttons:
-
-| Button | What it does |
-|---|---|
-| Learn templates | Captures piece templates from the current board; the board must be in the starting position. |
-| Reset templates | Deletes the saved templates (required after changing the piece theme). |
-| Diagnostics | Saves `diag/board.png` and `diag/annotated.png`. Delete the folder when you no longer need it. |
-
-If the suggestions look odd, first compare the mini-board in the window with the real board — recognition errors are the most common cause.
-
-## Building a single `.exe`
-
-```bat
-build.bat
-```
-
-The result is `dist\ChessOverlay.exe` (built with PyInstaller, `shapes.npz` is embedded). Put the `stockfish` .exe file next to the build exe; `config.json`, `calibration.npz` and `diag/` are also created next to it. The first start of a one-file build is slow because it unpacks itself to a temporary folder; some antivirus programs flag PyInstaller executables — add an exception if that happens.
-
-## Limitations
-
-- Board auto-detection needs flat-colored squares; textured boards require manual selection.
-- Piece recognition depends on the piece theme. Templates are learned from your game; the silhouette fallback is approximate.
-- Castling rights are inferred from piece placement when the game was not tracked from the start; en passant is only handled for tracked games.
-- Only one board region is analyzed at a time.
-
-## Project structure
-
-| File | Purpose |
-|---|---|
-| `main.py` | Main window, capture loop, move tracking module|
-| `ui.py` | Dark theme, rounded buttons, dark dialogs module|
-| `boardfind.py` | Automatic board detection module|
-| `vision.py`, `shapefeat.py` | Cell analysis and piece recognition module|
-| `analysis.py` | Stockfish (UCI) wrapper and the weak fallback search module|
-| `overlay.py` | Overlay window and region selection module|
-| `tools/make_shapes.py` | Regenerates `shapes.npz` (silhouette fallback data) |
-| `build_exe.bat`, `run.bat` | Build and launch .bat scripts |
-
-## AI assistance
-
-Small parts of this project's code were written with the help of [Claude](https://www.anthropic.com/claude), an AI assistant made by Anthropic. The software is provided as is, without any warranty.
-
-## License
-
-This project is licensed under the **GNU General Public License v3.0 or later** (GPL-3.0-or-later). See the [LICENSE](LICENSE) file.
-
-Copyright (C) `2026` `VCStudio2`
-
-The project uses and may redistribute third-party software under its own licenses:
-
-| Component | License |
-|---|---|
-| [Stockfish](https://github.com/official-stockfish/Stockfish) | GPL-3.0 |
-| [python-chess](https://github.com/niklasf/python-chess) (`chess`) | GPL-3.0-or-later |
-| [mss](https://github.com/BoboTiG/python-mss) | MIT |
-| [NumPy](https://numpy.org/) | BSD-3-Clause |
-| [OpenCV](https://opencv.org/) (`opencv-python`) | Apache-2.0 |
-| [PyInstaller](https://pyinstaller.org/) (build only) | GPL-2.0-or-later with a bootloader exception |
-| [Pillow](https://python-pillow.org/) (only for `tools/make_shapes.py`) | MIT-CMU (HPND) |
-
-`shapes.npz` contains only numeric silhouette features computed from chess glyphs of the DejaVu Sans, GNU FreeFont (FreeMono, FreeSerif) and GNU Unifont fonts; no font files are distributed.
-
-Stockfish is a separate program started as a subprocess. If you ship a Stockfish binary in this repository or in a release archive, keep its `Copying.txt` and `AUTHORS` files next to it and add a note with a link to the matching source code (for example, the release tag on <https://github.com/official-stockfish/Stockfish>). Please verify the current terms of every dependency before redistributing.
+## Що слід знати
+- Орієнтація дошки визначається один раз після старту й не змінюється до зупинки.
+- **Чия черга** відстежується точно: утиліта шукає, якими 1–2 легальними ходами з попередньої
+  позиції отримана нова. Якщо запустили посеред партії, спершу припускає хід білих —
+  оберіть «Хід» вручну або зачекайте наступного ходу.
+- Автопошук дошки не спрацює на текстурних клітинках (дерево тощо) або якщо дошку закриває
+  інше вікно — тоді виділіть область вручну.
+- На Windows 10 (2004+) і 11 оверлей виключено зі скріншотів, і кліки проходять крізь нього.
+  Темний заголовок вікна також потребує Windows 10 20H1+ / 11.
+- Файли: `main.py` (вікно і цикл), `ui.py` (темна тема, кнопки), `boardfind.py` (пошук дошки),
+  `vision.py` + `shapefeat.py` (розпізнавання), `analysis.py` (рушій), `overlay.py` (оверлей),
+  `tools/make_shapes.py` (перегенерація `shapes.npz`).
