@@ -15,7 +15,9 @@ A small Windows tool for **testing chess bots in your own chess program**. It lo
 - **Automatic board detection** — finds an 8×8 grid of equal squares in two alternating colors on the screen, shows the detected area as a frame over the board and asks you to confirm it. Works best with a standart set of colors (manual selection is available too).
 - **Piece recognition from images** — piece color from mean brightness, piece type by comparing against reference images of your own game's pieces. The templates are captured automatically the first time the board is in the starting position and are saved for later. Until then a rougher silhouette-based fallback is used. The pieces auto-recognition system is not perfect, so it is recommended to calibrate on the starting pieces layout before making any moves.
 - **Exact side-to-move tracking** — the tool searches for the 1–2 legal moves that turn the previous position into the new one, so it keeps up even when two moves were played between screenshots.
-- **Best move overlay** — a click-through, capture-excluded (Windows 10 2004+/11) arrow with the evaluation, drawn over the board.
+- **Move arrows** — best (blue), good (green) and playable (yellow) moves via MultiPV; opponent threats and likely moves (red). Your side is the one at the bottom of the board.
+- **Evaluation bar** to the left of the board and **move quality icons** (best … blunder, thresholds follow the published chess.com expected points table; brilliant/great are approximations).
+- **Settings tab** — arrow colors, overlay elements, engine strength, thresholds, global hotkeys, deleting temporary files. Stored in `config.json`.
 - **Stockfish support** via UCI, with a very weak built-in search as a last resort.
 - **Dark UI** with rounded buttons and a dark title bar.
 - **Diagnostics button** — saves what the tool sees (`board.png`, `annotated.png`) so recognition problems are easy to report.
@@ -25,7 +27,7 @@ A small Windows tool for **testing chess bots in your own chess program**. It lo
 1. Every *N* seconds a screenshot of the board region is taken. It is written to a temporary file, read back and **deleted immediately** (board auto-detection works in memory only).
 2. The board is split into 64 cells; occupied cells and piece silhouettes are found by comparing each cell with its own background color, so highlights and move hints do not matter.
 3. Pieces are classified, a `chess.Board` is built (tracked from the previous position when possible) and sent to Stockfish.
-4. The best move is drawn as an arrow, and the evaluation is shown in the window and on the overlay.
+4. Arrows, the evaluation bar and the last move icon are drawn over the board.
 
 ## Requirements
 
@@ -68,6 +70,18 @@ Other buttons:
 | Reset templates | Deletes the saved templates (required after changing the piece theme). |
 | Diagnostics | Saves `diag/board.png` and `diag/annotated.png`. Delete the folder when you no longer need it. |
 
+### Global hotkeys (Windows)
+
+| Default | Action |
+|---|---|
+| Ctrl+Alt+R | Re-analyze the position |
+| Ctrl+Alt+O | Show / hide the overlay |
+| Ctrl+Alt+S | Screenshot and analyze (also while stopped) |
+| Ctrl+Alt+W | Cycle orientation (Auto / White / Black) |
+| Ctrl+Alt+T | Cycle side to move (Auto / White / Black) |
+
+At a strength below 100 % only the move the weakened engine would play is shown; evaluation and move quality always use full strength.
+
 If the suggestions look odd, first compare the mini-board in the window with the real board — recognition errors are the most common cause.
 
 ## Building a single `.exe`
@@ -93,10 +107,15 @@ The result is `dist\ChessOverlay.exe` (built with PyInstaller, `shapes.npz` is e
 | `ui.py` | Dark theme, rounded buttons, dark dialogs module|
 | `boardfind.py` | Automatic board detection module|
 | `vision.py`, `shapefeat.py` | Cell analysis and piece recognition module|
+| `engine_view.py`, `quality.py` | What to show for a position; move quality module |
+| `config.py`, `settings_ui.py`, `hotkeys.py` | Settings file, Settings/About tabs, global hotkeys |
+| `miniboard.py`, `debugview.py` | Editable mini board, debug window |
+| `icons/` | Move quality icons (PNG, replace with your own) |
+| `cleanup.py` | Deleting temporary files |
 | `analysis.py` | Stockfish (UCI) wrapper and the weak fallback search module|
 | `overlay.py` | Overlay window and region selection module|
 | `tools/make_shapes.py` | Regenerates `shapes.npz` (silhouette fallback data) |
-| `build_exe.bat`, `run.bat` | Build and launch .bat scripts |
+| `build.bat`, `run.bat` | Build and launch .bat scripts |
 
 ## AI assistance
 
@@ -121,5 +140,7 @@ The project uses and may redistribute third-party software under its own license
 | [Pillow](https://python-pillow.org/) (only for `tools/make_shapes.py`) | MIT-CMU (HPND) |
 
 `shapes.npz` contains only numeric silhouette features computed from chess glyphs of the DejaVu Sans, GNU FreeFont (FreeMono, FreeSerif) and GNU Unifont fonts; no font files are distributed.
+
+The .exe file icon is from the [Aurora Station wiki page](https://wiki.aurorastation.org/index.php/Stellar_Corporate_Conglomerate), author not specified.
 
 Stockfish is a separate program started as a subprocess. If you ship a Stockfish binary in this repository or in a release archive, keep its `Copying.txt` and `AUTHORS` files next to it and add a note with a link to the matching source code (for example, the release tag on <https://github.com/official-stockfish/Stockfish>). Please verify the current terms of every dependency before redistributing.

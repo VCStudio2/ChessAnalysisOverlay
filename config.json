@@ -1,0 +1,40 @@
+{
+  "engine": "C:/Users/asus f15/Desktop/Chess/_Builds/build_ENG_3.0/_Stockfish.exe",
+  "interval": 0.5,
+  "think": 0.5,
+  "orient": "Auto",
+  "region": [
+    407,
+    233,
+    701,
+    701
+  ],
+  "strength": 100,
+  "debug": false,
+  "green_cp": 50,
+  "yellow_cp": 150,
+  "colors": {
+    "best": "#3b82f6",
+    "good": "#22c55e",
+    "ok": "#eab308",
+    "threat": "#ef4444"
+  },
+  "show": {
+    "best": true,
+    "good": true,
+    "ok": false,
+    "threats": true,
+    "opponent": true,
+    "squares": true,
+    "opp_squares": true,
+    "evalbar": true,
+    "icons": true
+  },
+  "hotkeys": {
+    "reanalyze": "Ctrl+Q",
+    "overlay": "Ctrl+X",
+    "snapshot": "",
+    "orientation": "Ctrl+W",
+    "side": "Ctrl+S"
+  }
+}

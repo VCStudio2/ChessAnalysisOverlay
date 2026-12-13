@@ -1,6 +1,8 @@
-"""Пошук найкращого ходу: Stockfish (UCI), якщо вказано шлях, інакше простий
-вбудований alpha-beta пошук (слабкий, лише щоб утиліта працювала без рушія)."""
+"""Position analysis: Stockfish (UCI) if available, otherwise a simple built-in alpha-beta
+search (weak, only so that the tool works without an engine)."""
 import os
+from collections import namedtuple
+
 import chess
 import chess.engine
 
@@ -8,14 +10,17 @@ VALUES = {chess.PAWN: 100, chess.KNIGHT: 320, chess.BISHOP: 330,
           chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
 MATE = 100000
 
+# cp and mate are from the point of view of the side to move
+Line = namedtuple("Line", "move cp mate")
+
 
 class Analyzer:
     def __init__(self, engine_path=""):
         self.engine = None
-        self.name = "вбудований пошук (глибина 3)"
+        self.name = "built-in search (depth 3)"
         if engine_path and os.path.isfile(engine_path):
             self.engine = chess.engine.SimpleEngine.popen_uci(engine_path)
-            self.name = self.engine.id.get("name", "UCI-рушій")
+            self.name = self.engine.id.get("name", "UCI engine")
 
     def close(self):
         if self.engine:
@@ -25,18 +30,38 @@ class Analyzer:
                 pass
             self.engine = None
 
-    def best(self, board, think_time):
-        """-> (move, cp, mate); cp і mate з точки зору сторони, що ходить."""
-        if self.engine:
-            info = self.engine.analyse(board, chess.engine.Limit(time=think_time))
-            pv = info.get("pv")
-            move = pv[0] if pv else self.engine.play(
-                board, chess.engine.Limit(time=think_time)).move
-            sc = info["score"].pov(board.turn)
-            return move, sc.score(mate_score=MATE), sc.mate()
-        return self._fallback(board, 3)
+    def lines(self, board, think_time, multipv=1):
+        """Best moves at full strength, best first."""
+        if not self.engine:
+            return self._fallback(board, 3)[:multipv]
+        infos = self.engine.analyse(board, chess.engine.Limit(time=think_time), multipv=multipv)
+        out = []
+        for info in infos:
+            if info.get("pv") and "score" in info:
+                sc = info["score"].pov(board.turn)
+                out.append(Line(info["pv"][0], sc.score(mate_score=MATE), sc.mate()))
+        return out
 
-    # ---- вбудований пошук ----
+    def strength_options(self, percent):
+        """UCI options for a playing strength below 100 %, limits are taken from the engine."""
+        if not self.engine or percent >= 100:
+            return {}
+        opts = self.engine.options
+
+        def scale(o):
+            return int(round(o.min + (o.max - o.min) * max(0, percent) / 100))
+
+        if "UCI_LimitStrength" in opts and "UCI_Elo" in opts:
+            return {"UCI_LimitStrength": True, "UCI_Elo": scale(opts["UCI_Elo"])}
+        if "Skill Level" in opts:
+            return {"Skill Level": scale(opts["Skill Level"])}
+        return {}
+
+    def pick(self, board, think_time, options):
+        """The move a strength-limited engine would play (options are restored afterwards)."""
+        return self.engine.play(board, chess.engine.Limit(time=think_time), options=options).move
+
+    # ---- built-in search ----
     def _eval(self, b):
         s = 0
         for p in b.piece_map().values():
@@ -62,16 +87,15 @@ class Analyzer:
         return alpha
 
     def _fallback(self, board, depth):
-        b = board.copy()
-        best, best_v = None, -MATE * 2
-        for m in sorted(b.legal_moves, key=lambda m: not b.is_capture(m)):
+        b = board.copy(stack=False)
+        out = []
+        for m in list(b.legal_moves):
             b.push(m)
-            v = -self._negamax(b, depth - 1, -MATE * 2, -best_v)
+            v = -self._negamax(b, depth - 1, -MATE * 2, MATE * 2)
             b.pop()
-            if best is None or v > best_v:
-                best, best_v = m, v
-        mate = None
-        if abs(best_v) >= MATE - 10:
-            plies = depth - (abs(best_v) - MATE)
-            mate = (plies + 1) // 2 if best_v > 0 else -((plies + 1) // 2)
-        return best, best_v, mate
+            mate = None
+            if abs(v) >= MATE - 10:
+                plies = depth - (abs(v) - MATE)
+                mate = (plies + 1) // 2 if v > 0 else -((plies + 1) // 2)
+            out.append(Line(m, v, mate))
+        return sorted(out, key=lambda x: -x.cp)

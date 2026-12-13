@@ -1,4 +1,4 @@
-"""Темна тема: темний заголовок вікна (ctypes/DWM), заокруглені кнопки, темні діалоги."""
+"""Dark theme: dark window title bar (ctypes/DWM), rounded buttons, dark dialogs."""
 import ctypes
 import sys
 import tkinter as tk
@@ -21,7 +21,7 @@ def _hex_to_colorref(h):
 
 
 def dark_titlebar(win):
-    """Темний системний заголовок (Windows 10 20H1+ / Windows 11) через DwmSetWindowAttribute."""
+    """Dark system title bar (Windows 10 20H1+ / Windows 11) via DwmSetWindowAttribute."""
     if sys.platform != "win32":
         return
     try:
@@ -30,13 +30,13 @@ def dark_titlebar(win):
         hwnd = u.GetParent(win.winfo_id()) or win.winfo_id()
         dwm = ctypes.windll.dwmapi
         one = ctypes.c_int(1)
-        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE (нові / старі збірки)
+        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE (new / old builds)
             if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(one), 4) == 0:
                 break
-        for attr, color in ((35, BG), (36, FG), (34, BORDER)):   # Windows 11: заголовок, текст, рамка
+        for attr, color in ((35, BG), (36, FG), (34, BORDER)):   # Windows 11: title bar, text, border
             val = ctypes.c_int(_hex_to_colorref(color))
             dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4)
-        u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x27)   # перемалювати рамку
+        u.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x27)   # redraw the frame
     except Exception:
         pass
 
@@ -109,7 +109,7 @@ def style_ttk(root):
 
 
 def dialog(root, title, text, yes="OK", no=None):
-    """Темний модальний діалог. Повертає True/False (для варіанта з двома кнопками)."""
+    """Dark modal dialog. Returns True/False (for the two-button variant)."""
     top = tk.Toplevel(root)
     top.title(title)
     top.configure(bg=BG)

@@ -1,7 +1,7 @@
-"""Генерує shapes.npz — навчальні силуети фігур зі шрифтових гліфів ♔♕♖♗♘♙ ♚♛♜♝♞♟.
+"""Builds shapes.npz: training silhouettes of pieces from the font glyphs ♔♕♖♗♘♙ ♚♛♜♝♞♟.
 
-Запуск:  py tools/make_shapes.py [шрифт1.ttf шрифт2.ttf ...]
-Без аргументів пробує типові шрифти Windows/Linux. Потрібен Pillow (pip install pillow).
+Usage:  py tools/make_shapes.py [font1.ttf font2.ttf ...]
+Without arguments it tries common Windows/Linux fonts. Needs Pillow (pip install pillow).
 """
 import os
 import sys
@@ -37,7 +37,7 @@ def render(font_path, ch, size):
 
 
 def sample(glyph, king_h, rng):
-    """Кладе гліф у клітинку INNERxINNER, низ біля нижнього краю, з випадковою аугментацією."""
+    """Puts a glyph into an INNERxINNER cell, bottom near the lower edge, with random augmentation."""
     scale = INNER * 0.84 / king_h * rng.uniform(0.85, 1.15)
     sx, sy = scale * rng.uniform(0.9, 1.1), scale
     if rng.random() < 0.5:
@@ -67,7 +67,7 @@ def build(fonts, per_class, rng):
         kh = render(fp, SOLID["K"], 200)
         if kh is None:
             continue
-        king_h = kh.shape[0] / 200 * 200  # висота короля при розмірі 200
+        king_h = kh.shape[0] / 200 * 200  # king height at size 200
         for t, name in enumerate(TYPES):
             for table in (SOLID, OUTLINE):
                 g = render(fp, table[name], 200)
@@ -84,7 +84,7 @@ def build(fonts, per_class, rng):
 if __name__ == "__main__":
     fonts = [p for p in (sys.argv[1:] or DEFAULT_FONTS) if os.path.isfile(p)]
     if not fonts:
-        sys.exit("Не знайдено жодного шрифту з шаховими гліфами.")
+        sys.exit("No font with chess glyphs was found.")
     X, y = build(fonts, 120, np.random.default_rng(1))
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "shapes.npz")
     np.savez_compressed(out, X=X, y=y)

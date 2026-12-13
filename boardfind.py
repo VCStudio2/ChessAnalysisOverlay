@@ -1,8 +1,8 @@
-"""Автопошук шахової дошки на скріншоті: сітка 8x8 однакових квадратів двох чергових кольорів.
+"""Automatic board search on a screenshot: an 8x8 grid of equal squares in two alternating colors.
 
-Метод: беремо найчастіші суцільні кольори екрана, для кожного знаходимо зв'язні плями
-майже квадратної форми (клітинка з фігурою теж лишається плямою з тим самим описаним
-прямокутником), а потім шукаємо серед них решітку 8x8, де кольори чергуються як на шахівниці.
+Method: take the most frequent flat colors of the screen, find nearly square connected blobs for
+each (a square with a piece still has the same bounding box), then look among them for an 8x8
+grid where the colors alternate like on a chessboard.
 """
 import numpy as np
 import cv2
@@ -29,7 +29,7 @@ def _candidates(img):
 
 
 def find_board(img):
-    """img — BGR-скріншот. Повертає (x, y, розмір) квадратної області дошки або None."""
+    """img is a BGR screenshot. Returns (x, y, size) of the square board area or None."""
     cands = _candidates(img)
     if len(cands) < 18:
         return None
@@ -75,7 +75,7 @@ def find_board(img):
     if best is None or best_score < 18:
         return None
     wx, wy, win, aw = best
-    # уточнення кроку решітки лінійною регресією (описаний прямокутник трохи менший за клітинку)
+    # refine the grid pitch by linear regression (a bounding box is slightly smaller than a square)
     gi = np.array([c for c in win], np.float32)
     px_ = np.array([arr[v[1]][0] for v in win.values()], np.float32)
     py_ = np.array([arr[v[1]][1] for v in win.values()], np.float32)

@@ -1,4 +1,4 @@
-"""Спільні функції ознак силуету фігури (використовуються і у vision.py, і у tools/make_shapes.py)."""
+"""Silhouette features shared by vision.py and tools/make_shapes.py."""
 import numpy as np
 import cv2
 
@@ -6,7 +6,7 @@ TYPES = "PNBRQK"
 
 
 def fill_silhouette(mask):
-    """Замикає контур і заповнює його: біла фігура з тонким контуром теж стає суцільною плямою."""
+    """Closes and fills the outline: a white piece with a thin outline becomes a solid blob too."""
     m = mask.astype(np.uint8) * 255
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)

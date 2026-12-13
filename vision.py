@@ -1,13 +1,12 @@
-"""Розпізнавання фігур на зображенні дошки.
+"""Piece recognition on a board image.
 
-Без калібрування:
-  * зайнятість клітинки і силует фігури — за відмінністю від фону клітинки;
-  * колір фігури — за медіанною яскравістю внутрішньої частини силуету
-    (білі/чорні розділяються автоматично двома кластерами яскравості);
-  * тип фігури — kNN за силуетом (навчений на шрифтових гліфах, файл shapes.npz).
-Коли на дошці з'являється стартова позиція, утиліта сама знімає зразки фігур саме
-з вашої гри (автокалібрування) і далі порівнює з ними — це точніше за силуети.
-Ручне калібрування залишилось як необов'язковий запасний варіант.
+Without calibration:
+  * occupancy and silhouette come from the difference to the square's background;
+  * piece color comes from the brightness inside the silhouette;
+  * piece type comes from kNN on the silhouette (font glyphs, shapes.npz).
+When the starting position appears, the tool takes reference images from your own game
+(auto-calibration) and compares against them, which is more accurate than silhouettes.
+Manual calibration remains as an optional fallback.
 """
 import os
 import numpy as np
@@ -15,20 +14,20 @@ import cv2
 
 from shapefeat import TYPES, fill_silhouette, shape_feature, bbox_height_frac
 
-SQ = 64      # розмір клітинки після масштабування
-M = 5        # ширина краю, за яким оцінюється фон
-DIFF = 45.0  # поріг відмінності кольору від фону
-MIN_HEIGHT = 0.46   # фігура має займати не менше 46% висоти клітинки (відсіює крапки підказок ходів)
-DEFAULT_OCC = 0.10  # поріг зайнятості без калібрування
+SQ = 64      # square size after scaling
+M = 5        # width of the edge used to estimate the background
+DIFF = 45.0  # color difference threshold from the background
+MIN_HEIGHT = 0.46   # a piece is at least 46% of the square height (drops move-hint dots)
+DEFAULT_OCC = 0.10  # occupancy threshold without calibration
 SHAPES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shapes.npz")
 
-# Стартова позиція з точки зору білих: рядок 0 = 8-ма горизонталь.
+# Starting position from White's side: row 0 = 8th rank.
 START_ROWS = ["rnbqkbnr", "pppppppp", "........", "........",
               "........", "........", "PPPPPPPP", "RNBQKBNR"]
 
 
 def screen_to_fr(row, col, white_bottom):
-    """Екранна клітинка (рядок зверху, стовпець зліва) -> (file 0..7, rank 0..7)."""
+    """Screen cell (row from the top, column from the left) -> (file 0..7, rank 0..7)."""
     return (col, 7 - row) if white_bottom else (7 - col, row)
 
 
@@ -60,16 +59,16 @@ def features(cell):
 
 
 def luminance(inner, filled):
-    """Яскравість фігури: 75-й перцентиль по силуету без крайових (змішаних із фоном) пікселів.
-    Темний контур білої фігури займає меншу частину силуету, тому білі фігури лишаються
-    світлими, а чорні — темними."""
+    """Piece brightness: 75th percentile over the silhouette without its mixed edge pixels.
+    The dark outline of a white piece covers the smaller part of it, so white pieces stay
+    light and black pieces stay dark."""
     core = cv2.erode(filled.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     px = inner[core] if core.sum() >= 15 else inner[filled]
     return float(np.percentile(px @ np.array([0.114, 0.587, 0.299], np.float32), 75))
 
 
 def color_threshold(lums):
-    """Поріг між чорними і білими: середина найбільшого проміжку у відсортованих яскравостях."""
+    """Black/white threshold: the middle of the largest gap in the sorted brightness values."""
     a = np.sort(np.asarray(lums, np.float32))
     if len(a) < 2:
         return 128.0
@@ -95,6 +94,7 @@ class ShapeClassifier:
 
 class Recognizer:
     def __init__(self):
+        self.sprites = {}
         self.symbols = []
         self.imgs = None
         self.masks = None
@@ -105,10 +105,10 @@ class Recognizer:
 
     @property
     def ready(self):
-        """Чи є шаблони (ручні або з автокалібрування)."""
+        """Are there templates (manual or auto-learned)."""
         return bool(self.symbols)
 
-    # ---------- сканування ----------
+    # ---------- scanning ----------
     def scan(self, img):
         occupied = {}
         for pos, cell in split_board(img).items():
@@ -122,9 +122,9 @@ class Recognizer:
         thr = color_threshold([v[3] for v in occupied.values()])
         return occupied, thr
 
-    # ---------- калібрування ----------
+    # ---------- calibration ----------
     def calibrate(self, img, white_bottom):
-        """Знімає зображення-зразки фігур зі стартової позиції (по 32 фігури)."""
+        """Takes reference images of the pieces from the starting position (32 pieces)."""
         syms, imgs, fills, lums, empty_fr, piece_fr = [], [], [], [], [], []
         for (r, c), cell in split_board(img).items():
             f, rank = screen_to_fr(r, c, white_bottom)
@@ -141,16 +141,31 @@ class Recognizer:
             piece_fr.append(mask.mean())
         if min(piece_fr) <= max(empty_fr):
             raise ValueError(
-                "Не вдалося відрізнити фігури від порожніх клітинок. Перевірте, що "
-                "область точно обводить дошку і на ній стоїть стартова позиція.")
+                "Could not tell pieces from empty squares. Check that the area outlines "
+                "the board exactly and that it shows the starting position.")
         self.occ_thr = max(0.05, (min(piece_fr) + max(empty_fr)) / 2)
+        self.capture_sprites(img, white_bottom)
         self._set_templates(syms, np.stack(imgs), np.stack(fills), np.array(lums, np.float32))
+
+    def capture_sprites(self, img, white_bottom):
+        """Cut-out pictures of the pieces (BGRA) from the starting position, for the mini board."""
+        sprites = {}
+        for (r, c), cell in split_board(img).items():
+            f, rank = screen_to_fr(r, c, white_bottom)
+            sym = START_ROWS[7 - rank][f]
+            if sym == "." or sym in sprites:
+                continue
+            _, mask = features(cell)
+            alpha = np.zeros((SQ, SQ), np.uint8)
+            alpha[M:-M, M:-M] = fill_silhouette(mask).astype(bool) * 255
+            sprites[sym] = np.dstack([cell, alpha])
+        self.sprites = sprites
 
     def _set_templates(self, syms, imgs, fills, lums):
         self.symbols, self.imgs, self.masks, self.tlum = syms, imgs, fills, lums
 
     def autolearn(self, img):
-        """Якщо на дошці стартова позиція — знімає шаблони з неї. Повертає white_bottom або None."""
+        """If the board shows the starting position, learns templates. Returns white_bottom or None."""
         occ, thr = self.scan(img)
         if len(occ) != 32:
             return None
@@ -161,7 +176,7 @@ class Recognizer:
         bottom = np.mean([v[3] for (r, c), v in occ.items() if r > 5])
         if abs(top - bottom) < 40:
             return None
-        white_bottom = bottom > top   # світліші фігури — білі
+        white_bottom = bottom > top   # lighter pieces are White
         try:
             self.calibrate(img, white_bottom)
         except ValueError:
@@ -171,29 +186,33 @@ class Recognizer:
     def save(self, path):
         np.savez_compressed(path, symbols=np.array(self.symbols), imgs=self.imgs,
                             filled=self.masks, lums=self.tlum, thr=np.array([self.occ_thr]),
-                            version=np.array([2]))
+                            version=np.array([2]),
+                            **{f"sprite_{'w' if s.isupper() else 'b'}{s}": a
+                               for s, a in self.sprites.items()})
 
     def load(self, path):
         d = np.load(path)
         if "version" not in d.files:
-            raise ValueError("старий формат калібрування")
+            raise ValueError("old calibration format")
         self.occ_thr = float(d["thr"][0])
+        self.sprites = {k[-1]: d[k] for k in d.files if k.startswith("sprite_")}
         self._set_templates([str(s) for s in d["symbols"]], d["imgs"], d["filled"], d["lums"])
 
     def forget(self):
         self.symbols, self.imgs, self.masks, self.tlum = [], None, None, None
         self.occ_thr = DEFAULT_OCC
+        self.sprites = {}
 
-    # ---------- розпізнавання ----------
+    # ---------- recognition ----------
     def recognize(self, img):
-        """Повертає {(рядок, стовпець): символ фігури}."""
+        """Returns {(row, column): piece symbol}."""
         occ, thr = self.scan(img)
         return self.classify(occ, thr)
 
     def classify(self, occ, thr):
         out = {}
         if self.ready:
-            self.last_mode = "зразки"
+            self.last_mode = "templates"
             for pos, (inner, _, filled, lum) in occ.items():
                 inter = self.masks & filled
                 n_inter = inter.sum(axis=(1, 2))
@@ -204,8 +223,8 @@ class Recognizer:
                 out[pos] = self.symbols[int(np.argmax(score))]
             return out
         if self.shape is None:
-            raise RuntimeError("Немає shapes.npz — виконайте ручне калібрування.")
-        self.last_mode = "силуети"
+            raise RuntimeError("shapes.npz is missing - run manual calibration.")
+        self.last_mode = "silhouettes"
         scores = {}
         for pos, (_, _, filled, lum) in occ.items():
             f = shape_feature(filled)
@@ -213,11 +232,11 @@ class Recognizer:
         white_of = {pos: v[3] > thr for pos, v in occ.items()}
         for pos, s in scores.items():
             s = s.copy()
-            if pos[0] in (0, 7):          # пішаки не стоять на 1-й і 8-й горизонталях
+            if pos[0] in (0, 7):          # no pawns on the 1st and 8th ranks
                 s[TYPES.index("P")] = -1
             scores[pos] = s
         kinds = {pos: int(np.argmax(s)) for pos, s in scores.items()}
-        # рівно один король кожного кольору
+        # exactly one king of each color
         k = TYPES.index("K")
         for color in (True, False):
             cells = [p for p in kinds if white_of[p] == color]
